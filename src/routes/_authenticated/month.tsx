@@ -87,21 +87,21 @@ function MonthPage() {
                   to="/today"
                   search={{ date: iso }}
                   className={cn(
-                    "month-day-card flex items-center gap-3 rounded-[1.35rem] border border-border/60 bg-card p-2.5 shadow-soft transition-all hover:-translate-y-0.5 hover:bg-butter/30",
+                    "month-day-card flex items-center gap-3 rounded-[1.35rem] border border-border/60 bg-card p-2.5 shadow-soft transition-all hover:-translate-y-0.5 hover:bg-butter/30 sm:flex-col sm:items-stretch sm:gap-2.5",
                     iso === todayIso && "ring-2 ring-caramel",
                   )}
                 >
-                  <div className="flex w-11 shrink-0 flex-col items-center rounded-xl bg-butter/50 py-1.5">
+                  <div className="flex w-11 shrink-0 flex-col items-center rounded-xl bg-butter/50 px-2 py-1.5 sm:w-full sm:flex-row sm:justify-between">
                     <span className="text-[10px] font-semibold uppercase text-caramel">{dayLabel(d)}</span>
                     <span className="font-display text-base leading-none font-semibold">{d.getDate()}</span>
                   </div>
                   {dinner ? (
-                    <RecipePhoto recipe={dinner} className="size-14 shrink-0 rounded-xl" />
+                    <RecipePhoto recipe={dinner} className="size-14 shrink-0 rounded-xl sm:aspect-[16/7] sm:h-auto sm:w-full" />
                   ) : (
-                    <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-butter/35 text-2xl" aria-hidden>🌼</span>
+                    <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-butter/35 text-2xl sm:aspect-[16/7] sm:h-auto sm:w-full" aria-hidden>🌼</span>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold">
+                    <p className="line-clamp-2 min-h-8 text-[13px] leading-4 font-semibold">
                       {dinner?.title ?? "Not planned yet"}
                     </p>
                     <p className="text-[11px] text-muted-foreground">

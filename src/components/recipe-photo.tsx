@@ -38,13 +38,13 @@ export function RecipePhoto({
     .toLowerCase();
 
   let src = chickenTagine.url;
+  if (/salad|bowl|chickpea|quinoa|couscous|rice|buddha|falafel/.test(text)) src = chickpeaBowl.url;
+  if (/pasta|spaghetti|noodle|lasagna|macaroni/.test(text)) src = vegetablePasta.url;
+  if (/soup|harira|lentil|chorba|broth/.test(text)) src = lentilSoup.url;
+  if (/fish|salmon|sardine|tuna|cod|hake|seafood|shrimp|prawn/.test(text)) src = spicedFish.url;
+  if (/wrap|sandwich|pita|burger|shawarma|taco/.test(text)) src = chickenWrap.url;
   if (/breakfast|oat|porridge|pancake|waffle|msemen|baghrir|granola/.test(text)) src = breakfastOats.url;
   if (/yogurt|yoghurt|berry|berries|smoothie|dessert|fruit|chia/.test(text)) src = berryYogurt.url;
-  if (/wrap|sandwich|pita|burger|shawarma|taco/.test(text)) src = chickenWrap.url;
-  if (/fish|salmon|sardine|tuna|cod|hake|seafood|shrimp|prawn/.test(text)) src = spicedFish.url;
-  if (/soup|harira|lentil|chorba|broth/.test(text)) src = lentilSoup.url;
-  if (/pasta|spaghetti|noodle|lasagna|macaroni/.test(text)) src = vegetablePasta.url;
-  if (/salad|bowl|chickpea|quinoa|couscous|rice|buddha|falafel/.test(text)) src = chickpeaBowl.url;
 
   const selected = recipe.image_url?.trim() || src;
   const failed = failedSource === selected;
