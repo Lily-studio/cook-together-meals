@@ -172,7 +172,7 @@ export function CookingMode({
 
         {last && split ? (
           <p className="rounded-2xl bg-olive/12 px-3 py-2 text-[12px]">
-            Weigh the finished dish (≈ {formatGrams(split.total)}) and serve{" "}
+            {split.proteinPerPerson ? `First set aside ${split.proteinPerPerson} for each person. Divide the sides to make ` : "Serve "}
             {split.shares
               .filter((s) => s.grams > 0)
               .map((s) => `${s.name} ${formatGrams(s.grams)}`)

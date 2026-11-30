@@ -2,6 +2,7 @@ import type { Profile, Recipe } from "./db";
 import { hasLunchProtein, isCompleteMeal, lunchRuleRelaxed } from "./lily-brain";
 import { SLOTS, SLOT_MEAL_TYPE, SLOT_SHARE, isoDate, suggestedPortion } from "./nutrition";
 import { formatStock, parseAmount } from "./portions";
+import { accompanimentForCalories, ingredientFactor, portionTotals, type PortionSwaps } from "./shared-portions";
 
 export type Restrictions = {
   avoidWords: string[];
@@ -101,9 +102,9 @@ export function portionsFor(people: Profile[], slot: string, recipe: Recipe) {
   const share = SLOT_SHARE[slot] ?? 0.3;
   people.forEach((p) => {
     const wanted = p.calorie_target * share;
-    const others = targets.filter((_, i) => people[i]!.id !== p.id);
+    const others = targets.filter((_, i) => people[i]?.id !== p.id);
     const balance = suggestedPortion(p.calorie_target, others);
-    const byCalories = recipe.calories > 0 ? wanted / recipe.calories : 1;
+    const byCalories = recipe.calories > 0 ? accompanimentForCalories(recipe, wanted) : 1;
     const blended = (byCalories * 2 + balance) / 3;
     portions[p.id] = Math.round(Math.min(2.2, Math.max(0.4, blended)) * 20) / 20;
   });
@@ -272,17 +273,17 @@ function spoonsToMetric(amount: string) {
  * honest quantity per item (400 g + 250 g = 650 g, not "400 g × 2").
  */
 export function buildGroceryList(
-  entries: { recipes: Recipe | null; portions: Record<string, number> }[],
+  entries: { recipes: Recipe | null; portions: Record<string, number>; swaps?: PortionSwaps }[],
 ) {
   const map = new Map<string, Line>();
 
   entries.forEach((entry) => {
     const recipe = entry.recipes;
     if (!recipe) return;
-    const totalPortions = Object.values(entry.portions ?? {}).reduce((a, b) => a + b, 0) || 1;
-    const batches = Math.max(0.5, Math.round((totalPortions / Math.max(1, recipe.base_servings)) * 20) / 20);
+    const totals = portionTotals(entry.portions ?? {});
 
     recipe.ingredients.forEach((ing) => {
+      const batches = ingredientFactor(recipe, ing, totals.accompaniments, totals.people);
       const plain = ing.name.trim().toLowerCase();
       if (NOT_SHOPPING.some((w) => plain === w || plain.startsWith(`${w} `) || plain.endsWith(` ${w}`)))
         return;
@@ -298,9 +299,10 @@ export function buildGroceryList(
           vague: null,
         } satisfies Line);
 
-      const parsed = parseAmount(spoonsToMetric(ing.amount));
+      const amount = entry.swaps?.[ing.name]?.amount ?? ing.amount;
+      const parsed = parseAmount(spoonsToMetric(amount));
       if (!parsed) {
-        line.vague = { text: ing.amount, times: (line.vague?.times ?? 0) + batches };
+        line.vague = { text: amount, times: (line.vague?.times ?? 0) + batches };
       } else if (parsed.unit === "g") line.grams += parsed.value * batches;
       else if (parsed.unit === "ml") line.ml += parsed.value * batches;
       else line.pieces += parsed.value * batches;

@@ -33,7 +33,7 @@ import {
   type PlanEntry,
 } from "@/lib/db";
 import { REPLACE_MODES, pickReplacement, replacementNote, type ReplaceMode } from "@/lib/replace-meal";
-import { SLOT_EMOJI, SLOT_LABELS, scaleMacros } from "@/lib/nutrition";
+import { SLOT_EMOJI, SLOT_LABELS } from "@/lib/nutrition";
 import { portionsFor } from "@/lib/planner";
 import { suggestSwaps } from "@/lib/portions";
 import { cheaperIdea, servingVariant, whyThisMeal } from "@/lib/lily-brain";
@@ -41,6 +41,7 @@ import { formatGrams, portionGrams, splitDish } from "@/lib/dish";
 import { eventsFor, eventKind, guestsFor, mealSkipped, useEvents } from "@/lib/household";
 import { ingredientsUsed, usePantry, usePantryMutations } from "@/lib/pantry";
 import { cn } from "@/lib/utils";
+import { cookingIngredients, personalizedMacros } from "@/lib/shared-portions";
 
 export function MealCard({
   date,
@@ -126,7 +127,7 @@ export function MealCard({
 
   const markEaten = (profileId: string) => {
     if (!recipe || !householdId) return;
-    const macros = scaleMacros(recipe, portions[profileId] ?? 1);
+    const macros = personalizedMacros(recipe, portions[profileId] ?? 1, swaps);
     addLog.mutate(
       {
         profile_id: profileId,
@@ -258,17 +259,19 @@ export function MealCard({
       {recipe && split ? (
         <div className="mt-3 border-t border-border/60 pt-3">
           <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-            Cook it once{split.batches !== 1 ? ` · make ${split.batches}× the recipe` : ""} · finished dish ≈{" "}
+            Cook it once · finished dish ≈{" "}
             {formatGrams(split.total)}
           </p>
 
+          {split.proteinPerPerson ? <p className="mt-1 text-[12px] font-semibold">Each person: {split.proteinPerPerson}. Divide the protein equally; vary the sides.</p> : null}
           <p className="mt-1.5 text-[12px] text-muted-foreground italic">
             👩🏻‍🍳 Why this one? Because {why}.
           </p>
 
           <ul className="mt-2 grid gap-2">
             {split.shares.map((share) => {
-              const p = shown.find((x) => x.id === share.id)!;
+              const p = shown.find((x) => x.id === share.id);
+              if (!p) return null;
               const mult = portions[p.id] ?? 1;
               const accent = accentOf(p);
               const eaten = logs.some((l) => l.profile_id === p.id && l.slot === slot);
@@ -326,7 +329,7 @@ export function MealCard({
               <span className="font-semibold text-foreground">
                 {guests} guest{guests === 1 ? "" : "s"} eating too
               </span>{" "}
-              — cook about {formatGrams(portionGrams(recipe, guests, swaps))} more, roughly{" "}
+              — cook about {formatGrams(portionGrams(recipe, 1, swaps) * guests)} more, roughly{" "}
               {formatGrams(portionGrams(recipe, 1, swaps))} a plate.
             </p>
           ) : null}
@@ -369,10 +372,12 @@ export function MealCard({
 
           {openFor === "all" ? (
             <ul className="mt-1.5 grid gap-1 border-t border-border/60 pt-1.5">
-              {recipe.ingredients.map((ing) => {
-                const swapped = swaps[ing.name];
+              {cookingIngredients(recipe, { ...Object.fromEntries(people.map((p) => [p.id, portions[p.id] ?? 1])), guests }, swaps).map((ing, index) => {
+                const original = recipe.ingredients[index];
+                if (!original) return null;
+                const swapped = swaps[original.name];
                 const name = swapped?.name ?? ing.name;
-                const amount = swapped?.amount ?? ing.amount;
+                const amount = ing.amount;
                 return (
                   <li key={ing.name} className="flex items-center gap-2 text-[12px]">
                     <span className="min-w-0 flex-1 truncate">
@@ -382,14 +387,14 @@ export function MealCard({
                     <span className="shrink-0 font-semibold tabular-nums">{amount}</span>
                     {swapped ? (
                       <button
-                        onClick={() => clearSwap(ing.name)}
+                        onClick={() => clearSwap(original.name)}
                         className="shrink-0 text-[10px] font-semibold text-muted-foreground hover:text-terracotta"
                       >
                         undo
                       </button>
                     ) : (
                       <button
-                        onClick={() => setSwapFor({ name: ing.name, amount: ing.amount })}
+                        onClick={() => setSwapFor({ name: original.name, amount: original.amount })}
                         aria-label={`Replace ${ing.name}`}
                         className="shrink-0 text-muted-foreground hover:text-caramel"
                       >
@@ -400,7 +405,7 @@ export function MealCard({
                 );
               })}
               <li className="mt-1 text-[11px] text-muted-foreground italic">
-                Cook the whole thing, then weigh the finished dish and serve the grams above 🌼
+                Set aside equal protein servings first, then divide the accompaniments to make the plates above 🌼
               </li>
             </ul>
           ) : null}
@@ -412,7 +417,7 @@ export function MealCard({
             <ChefHat className="size-4" /> Cook it with me
           </button>
 
-          <MealCost recipe={recipe} batches={split.batches} className="mt-2" swaps={swaps} />
+          <MealCost recipe={recipe} portions={{ ...Object.fromEntries(people.map((p) => [p.id, portions[p.id] ?? 1])), guests }} className="mt-2" swaps={swaps} />
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <ServingCalculatorButton

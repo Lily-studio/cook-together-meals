@@ -1,3 +1,6 @@
+import { personalizedMacros } from "./shared-portions";
+import type { Ingredient } from "./db";
+
 export type Goal = "lose" | "maintain" | "gain" | "recomp";
 
 export const GOAL_LABELS: Record<Goal, string> = {
@@ -92,9 +95,12 @@ export const SLOT_MEAL_TYPE: Record<string, string> = {
 };
 
 export function scaleMacros(
-  recipe: { calories: number; protein: number; carbs: number; fat: number },
+  recipe: { calories: number; protein: number; carbs: number; fat: number; ingredients?: Ingredient[]; base_servings?: number },
   multiplier: number,
 ) {
+  if (recipe.ingredients && recipe.base_servings) {
+    return personalizedMacros({ ...recipe, ingredients: recipe.ingredients, base_servings: recipe.base_servings }, multiplier);
+  }
   return {
     calories: Math.round(recipe.calories * multiplier),
     protein: Math.round(recipe.protein * multiplier),

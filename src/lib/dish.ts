@@ -1,14 +1,13 @@
 /**
  * Cook once, then split the finished dish.
  *
- * Instead of telling each person how many grams of chicken and how many grams
- * of potatoes to cook, we work out roughly what the *finished* dish weighs and
- * then say: you eat this many grams of it, he eats that many.
+ * Reserve equal main-protein servings first; estimate different plate weights
+ * by varying only accompaniments. Never divide a mixed dish by weight alone.
  */
 
 import type { Recipe } from "./db";
 import { parseAmount } from "./portions";
-import { scaleMacros } from "./nutrition";
+import { personalizedMacros, portionTotals, portionWeight, proteinPortionLabel } from "./shared-portions";
 
 /** A piece of something (an egg, a msemen, a tomato) if we only have a count. */
 const PIECE_GRAMS = 60;
@@ -38,16 +37,16 @@ export function roundGrams(value: number) {
 
 /** Grams of the finished dish for one person, from their portion multiplier. */
 export function portionGrams(recipe: Recipe, multiplier: number, swaps: Swaps = {}) {
-  const perServing = finishedWeight(recipe, swaps) / Math.max(1, recipe.base_servings);
-  return roundGrams(perServing * Math.max(0, multiplier));
+  return roundGrams(portionWeight(recipe, Math.max(0, multiplier), swaps));
 }
 
 export type DishSplit = {
   total: number;
-  /** How much of the recipe to make: 1 = as written, 1.5 = half again. */
+  /** Aggregate accompaniment factor only; never a whole-recipe protein multiplier. */
   batches: number;
   shares: { id: string; name: string; grams: number; calories: number; protein: number }[];
   leftover: number;
+  proteinPerPerson: string;
 };
 
 /** Everything a card or recipe page needs to show the split. */
@@ -57,12 +56,16 @@ export function splitDish(
   portions: Record<string, number>,
   swaps: Swaps = {},
 ): DishSplit {
-  const wanted = people.reduce((a, p) => a + Math.max(0, portions[p.id] ?? 1), 0);
-  const batches = Math.max(1, Math.round((wanted / Math.max(1, recipe.base_servings)) * 4) / 4);
-  const total = roundGrams(finishedWeight(recipe, swaps) * batches);
+  const selected = Object.fromEntries(people.map((p) => [p.id, portions[p.id] ?? 1]));
+  const totals = portionTotals(selected);
+  const hasProtein = Boolean(proteinPortionLabel(recipe, swaps));
+  const batches = hasProtein ? totals.accompaniments / Math.max(1, recipe.base_servings)
+    : Math.max(1, Math.round((totals.accompaniments / Math.max(1, recipe.base_servings)) * 4) / 4);
+  const total = hasProtein ? roundGrams(portionWeight(recipe, totals.accompaniments, swaps, totals.people))
+    : roundGrams(finishedWeight(recipe, swaps) * batches);
   const shares = people.map((p) => {
     const mult = portions[p.id] ?? 1;
-    const macros = scaleMacros(recipe, mult);
+    const macros = personalizedMacros(recipe, mult, swaps);
     return {
       id: p.id,
       name: p.display_name,
@@ -71,8 +74,8 @@ export function splitDish(
       protein: macros.protein,
     };
   });
-  const eaten = shares.reduce((a, s) => a + s.grams, 0);
-  return { total, batches, shares, leftover: Math.max(0, roundGrams(total - eaten)) };
+  const eaten = shares.reduce((sum, s) => sum + s.grams, 0);
+  return { total, batches, shares, leftover: hasProtein ? 0 : Math.max(0, roundGrams(total - eaten)), proteinPerPerson: proteinPortionLabel(recipe, swaps) };
 }
 
 /** How many extra servings the leftovers are worth. */

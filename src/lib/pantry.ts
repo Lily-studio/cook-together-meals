@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Recipe } from "./db";
 import { parseAmount } from "./portions";
+import { ingredientFactor } from "./shared-portions";
 
 export type PantryItem = {
   id: string;
@@ -130,9 +131,9 @@ export function ingredientsUsed(
   multiplier: number,
   swaps: Record<string, { name: string; amount: string }> = {},
 ) {
-  const factor = multiplier / Math.max(1, recipe.base_servings);
   return recipe.ingredients
     .map((ing) => {
+      const factor = ingredientFactor(recipe, ing, multiplier, multiplier > 0 ? 1 : 0);
       const swapped = swaps[ing.name];
       const name = swapped?.name ?? ing.name;
       const parsed = parseAmount(swapped?.amount ?? ing.amount);

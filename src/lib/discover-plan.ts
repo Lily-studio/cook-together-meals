@@ -9,6 +9,7 @@ import type { Profile, Recipe } from "./db";
 import { candidatesFor, portionsFor, restrictionsFor } from "./planner";
 import { SLOTS, SLOT_SHARE } from "./nutrition";
 import { methodOf, methodScore } from "./cooking-method";
+import { accompanimentForCalories, fixedProteinMacros } from "./shared-portions";
 
 export type PlanRow = {
   plan_date: string;
@@ -54,8 +55,9 @@ export function unsuitableReason(recipe: Recipe, slot: string, people: Profile[]
   const share = SLOT_SHARE[slot] ?? 0.3;
   for (const p of people) {
     if (recipe.calories <= 0) continue;
-    const need = (p.calorie_target * share) / recipe.calories;
-    if (need < 0.3 || need > 2.6) {
+    const wanted = p.calorie_target * share;
+    const need = accompanimentForCalories(recipe, wanted);
+    if (wanted < fixedProteinMacros(recipe).calories || need < 0.3 || need > 2.6) {
       return `${recipe.title} can't be portioned to fit ${p.display_name}'s ${p.calorie_target} kcal day`;
     }
   }

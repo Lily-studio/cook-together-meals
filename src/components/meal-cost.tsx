@@ -17,12 +17,14 @@ export function MealCost({
   recipe,
   batches = 1,
   servings,
+  portions,
   swaps = {},
   className,
 }: {
   recipe: Recipe;
   batches?: number;
   servings?: number;
+  portions?: Record<string, number>;
   swaps?: Record<string, { name: string; amount: string }>;
   className?: string;
 }) {
@@ -34,7 +36,7 @@ export function MealCost({
   const [value, setValue] = useState("");
 
   const book = buildPriceBook(prices.data ?? []);
-  const cost = mealCost(recipe, book, { batches, ...(servings ? { servings } : {}), swaps });
+  const cost = mealCost(recipe, book, { batches, ...(servings ? { servings } : {}), ...(portions ? { portions } : {}), swaps });
 
   const savePrice = (name: string) => {
     const price = Number(value.replace(",", "."));

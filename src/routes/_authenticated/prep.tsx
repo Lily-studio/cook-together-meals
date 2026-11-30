@@ -6,8 +6,9 @@ import { AppShell, Card, SectionTitle } from "@/components/app-shell";
 import { useApp } from "@/components/app-context";
 import { LilySays } from "@/components/lily";
 import { Button } from "@/components/ui/button";
-import { usePlan, usePrepBatches, usePrepMutations } from "@/lib/db";
+import { usePlan, usePrepBatches, usePrepMutations, type Recipe } from "@/lib/db";
 import { SLOT_LABELS, isoDate, startOfWeek, weekDates } from "@/lib/nutrition";
+import { batchCookingPlan } from "@/lib/shared-portions";
 
 export const Route = createFileRoute("/_authenticated/prep")({
   head: () => ({
@@ -46,7 +47,7 @@ function Prep() {
   const suggestions = useMemo(() => {
     const map = new Map<
       string,
-      { id: string; title: string; slug: string; emoji: string; times: number; prepFriendly: boolean; slots: string[] }
+      { id: string; title: string; slug: string; emoji: string; times: number; prepFriendly: boolean; slots: string[]; recipe: Recipe; meals: Record<string, number>[] }
     >();
     entries.forEach((e) => {
       const r = e.recipes;
@@ -54,6 +55,7 @@ function Prep() {
       const cur = map.get(r.id);
       if (cur) {
         cur.times += 1;
+        cur.meals.push(e.portions);
         if (!cur.slots.includes(e.slot)) cur.slots.push(e.slot);
       } else {
         map.set(r.id, {
@@ -64,6 +66,8 @@ function Prep() {
           times: 1,
           prepFriendly: r.prep_friendly,
           slots: [e.slot],
+          recipe: r,
+          meals: [e.portions],
         });
       }
     });
@@ -75,14 +79,16 @@ function Prep() {
   const stored = (batches.data ?? []).filter((b) => b.portions_left > 0);
   const finished = (batches.data ?? []).filter((b) => b.portions_left <= 0);
 
-  const markPrepared = async (s: { id: string; title: string; times: number }) => {
+  const markPrepared = async (s: { id: string; title: string; recipe: Recipe; meals: Record<string, number>[] }) => {
+    const batch = batchCookingPlan(s.recipe, s.meals, heads);
+    if (batch.servings === 0) return;
     try {
       await add.mutateAsync({
         recipe_id: s.id,
         title: s.title,
-        portions_total: Math.max(2, s.times * heads),
+        portions_total: batch.servings,
         best_before: isoDate(addDays(new Date(), 4)),
-        note: "Prepared ahead",
+        note: batch.label,
       });
       toast.success(`${s.title} is in the fridge — I'll remind you 🌼`);
     } catch (error) {
@@ -132,6 +138,7 @@ function Prep() {
                         })}`
                       : ""}
                   </p>
+                  {b.note ? <p className="mt-1 text-[11px] text-muted-foreground break-words">{b.note}</p> : null}
                 </div>
                 <Button
                   size="sm"
@@ -169,6 +176,7 @@ function Prep() {
                     {s.times > 1 ? `${s.times}× this week · ` : "Keeps well · "}
                     {s.slots.map((x) => SLOT_LABELS[x]).join(", ")}
                   </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground break-words">{batchCookingPlan(s.recipe, s.meals, heads).label}</p>
                 </Link>
                 <Button
                   size="sm"

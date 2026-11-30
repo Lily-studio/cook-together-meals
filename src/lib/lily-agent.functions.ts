@@ -146,6 +146,7 @@ Pages you may navigate to: /today /week /month /grocery /pantry /prep /kitchen /
 Dates are always YYYY-MM-DD. Use the TODAY value from the kitchen summary to resolve "today", "tomorrow", "tonight", "Friday".
 
 Rules:
+- OVERRIDING HOUSEHOLD PORTION RULE: every eater receives exactly the same base-serving quantity of the shared main protein (chicken, minced chicken, turkey, kefta, meat, fish or plant main protein), independent of calorie targets. Stored portion multipliers change accompaniments ONLY: rice, pasta, potatoes, bread, vegetables, sides, sauces, cheese and oils. Total plates and nutrition may differ. Batch/freezer protein totals = equal protein serving × eater count; label each serving with that same protein amount, and keep protein separate when dividing mixed dishes. Never scale protein with individual targets.
 - Never invent a change you did not put in "actions".
 - Prefer doing it over explaining where to click. When they only ask where something is, add a navigate action.
 - "I don't like today's lunch" → one replace_meal for that slot only, never the whole day.

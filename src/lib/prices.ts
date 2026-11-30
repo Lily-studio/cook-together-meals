@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Recipe } from "./db";
 import { priceOf } from "./lily-brain";
 import { parseAmount } from "./portions";
+import { cookingIngredients, portionTotals } from "./shared-portions";
 
 export type IngredientPrice = {
   id: string;
@@ -126,12 +127,15 @@ export type MealCost = {
 export function mealCost(
   recipe: Recipe,
   book: PriceBook,
-  options: { batches?: number; servings?: number; swaps?: Record<string, { name: string; amount: string }> } = {},
+  options: { batches?: number; servings?: number; portions?: Record<string, number>; swaps?: Record<string, { name: string; amount: string }> } = {},
 ): MealCost {
   const batches = options.batches ?? 1;
-  const servings = Math.max(1, options.servings ?? recipe.base_servings);
+  const servings = Math.max(1, options.servings ?? (options.portions ? portionTotals(options.portions).people : recipe.base_servings));
   const swaps = options.swaps ?? {};
-  const lines = recipe.ingredients.map((ing) => {
+  const lines = options.portions ? cookingIngredients(recipe, options.portions, swaps).map((ing) => {
+    const { cost, known } = costOfAmount(ing.name, ing.amount, book);
+    return { name: ing.name, amount: ing.amount, cost, known };
+  }) : recipe.ingredients.map((ing) => {
     const name = swaps[ing.name]?.name ?? ing.name;
     const amount = swaps[ing.name]?.amount ?? ing.amount;
     const { cost, known } = costOfAmount(name, amount, book);

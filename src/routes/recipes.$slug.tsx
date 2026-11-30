@@ -11,6 +11,7 @@ import { useRecipe } from "@/lib/db";
 import { portionsFor } from "@/lib/planner";
 import { formatGrams, splitDish } from "@/lib/dish";
 import { methodNote, methodOf } from "@/lib/cooking-method";
+import { cookingIngredients } from "@/lib/shared-portions";
 
 export const Route = createFileRoute("/recipes/$slug")({
   head: ({ params }) => ({
@@ -96,12 +97,13 @@ function RecipePage() {
                   👩🏻‍🍳 Prepare this once — for both of you
                 </h2>
                 <p className="mt-1 text-[13px] text-muted-foreground">
-                  Cook the whole recipe, then weigh the finished dish and serve these amounts.
+                  Set aside equal main-protein servings, then divide the sides to make these plates.
                 </p>
                 <p className="mt-3 rounded-2xl bg-butter/45 px-3 py-2 text-[13px] font-semibold">
-                  {split.batches !== 1 ? `Make ${split.batches}× the recipe · ` : ""}Total finished dish ≈{" "}
+                  Total finished dish ≈{" "}
                   {formatGrams(split.total)}
                 </p>
+                {split.proteinPerPerson ? <p className="mt-2 text-[12px] font-semibold">Each person: {split.proteinPerPerson}</p> : null}
                 <ul className="mt-2 grid gap-2">
                   {split.shares.map((s) => (
                     <li
@@ -138,7 +140,7 @@ function RecipePage() {
               Ingredients
             </h2>
             <ul className="grid gap-1.5">
-              {recipe.ingredients.map((ing) => (
+              {(split ? cookingIngredients(recipe, portionsFor(people, slot, recipe)) : recipe.ingredients).map((ing) => (
                 <li
                   key={ing.name}
                   className="flex items-center justify-between rounded-2xl bg-card px-4 py-2.5 shadow-soft"
@@ -149,7 +151,7 @@ function RecipePage() {
               ))}
             </ul>
 
-            <MealCost recipe={recipe} batches={split?.batches ?? 1} className="mt-3" />
+            <MealCost recipe={recipe} {...(split ? { portions: portionsFor(people, slot, recipe) } : {})} className="mt-3" />
 
             <h2 className="mt-6 mb-2 font-display text-[15px] font-semibold tracking-wide text-muted-foreground uppercase">
               How to cook it

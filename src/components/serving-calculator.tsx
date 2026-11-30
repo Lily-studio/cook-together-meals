@@ -13,6 +13,7 @@ import type { Recipe } from "@/lib/db";
 import { finishedWeight, formatGrams, roundGrams, type Swaps } from "@/lib/dish";
 import { scaleAmount } from "@/lib/portions";
 import { scaleMacros } from "@/lib/nutrition";
+import { proteinPortionLabel } from "@/lib/shared-portions";
 
 export function ServingCalculator({
   recipe,
@@ -31,10 +32,11 @@ export function ServingCalculator({
   const start = Math.max(1, Math.round(plannedFor || recipe.base_servings));
   const [eaters, setEaters] = useState(start);
 
-  const batches = Math.max(0.25, Math.round((eaters / Math.max(1, recipe.base_servings)) * 4) / 4);
+  const batches = eaters / Math.max(1, recipe.base_servings);
   const total = roundGrams(finishedWeight(recipe, swaps) * batches);
   const perPlate = roundGrams(total / Math.max(1, eaters));
-  const macros = scaleMacros(recipe, eaters / Math.max(1, recipe.base_servings) / Math.max(1, eaters));
+  const macros = scaleMacros(recipe, 1);
+  const proteinLabel = proteinPortionLabel(recipe, swaps);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -93,7 +95,7 @@ export function ServingCalculator({
         </div>
 
         <p className="text-[12px] text-muted-foreground">
-          Weigh the finished dish and share it out — that's always the accurate way 🌼
+          {proteinLabel ? `Each plate gets ${proteinLabel}. Divide the protein equally before adding sides.` : "Share the finished dish equally across these plates 🌼"}
         </p>
       </DialogContent>
     </Dialog>

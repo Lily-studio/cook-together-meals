@@ -13,6 +13,7 @@ import { sameIngredient, type PantryItem } from "./pantry";
 import { parseAmount } from "./portions";
 import { SLOTS, SLOT_MEAL_TYPE } from "./nutrition";
 import { finishedWeight, formatGrams } from "./dish";
+import { ingredientFactor, portionTotals, proteinPortionLabel } from "./shared-portions";
 
 export const totalMinutes = (r: Recipe) => r.prep_minutes + r.cook_minutes;
 
@@ -196,9 +197,9 @@ export function defrostList(tomorrow: PlanEntry[], people: number = 2): DefrostI
   tomorrow.forEach((entry) => {
     const recipe = entry.recipes;
     if (!recipe) return;
-    const wanted = Object.values(entry.portions ?? {}).reduce((a, b) => a + b, 0) || people;
-    const batches = Math.max(1, Math.round((wanted / Math.max(1, recipe.base_servings)) * 4) / 4);
+    const totals = portionTotals(entry.portions ?? {}, people);
     recipe.ingredients.forEach((ing) => {
+      const batches = ingredientFactor(recipe, ing, totals.accompaniments, totals.people);
       const needsThawing = ing.category === "Meat" || ing.category === "Fish";
       const needsSoaking = /dried|chickpea|fava|bean|lentil/.test(ing.name.toLowerCase());
       if (!needsThawing && !needsSoaking) return;
@@ -311,12 +312,11 @@ export function leftoverIdeas({
   const out: LeftoverIdea[] = [];
 
   for (const entry of cooked) {
-    const recipe = entry.recipes!;
-    const wanted = Object.values(entry.portions ?? {}).reduce((a, b) => a + b, 0) || people;
-    const batches = Math.max(1, Math.round((wanted / Math.max(1, recipe.base_servings)) * 4) / 4);
-    const total = finishedWeight(recipe) * batches;
-    const eaten = (finishedWeight(recipe) / Math.max(1, recipe.base_servings)) * wanted;
-    const leftover = Math.round((total - eaten) / 10) * 10;
+    const recipe = entry.recipes;
+    if (!recipe) continue;
+    const totals = portionTotals(entry.portions ?? {}, people);
+    const batches = Math.max(1, Math.round((totals.accompaniments / Math.max(1, recipe.base_servings)) * 4) / 4);
+    const leftover = proteinPortionLabel(recipe) ? 0 : Math.round((finishedWeight(recipe) * batches - finishedWeight(recipe) / Math.max(1, recipe.base_servings) * totals.accompaniments) / 10) * 10;
     if (leftover < 120) continue;
 
     const hay = [recipe.title, ...recipe.ingredients.map((i) => i.name)].join(" ").toLowerCase();
@@ -538,15 +538,13 @@ export function monthSummary({
 }): MonthSummary {
   const cooked = entries.filter((e) => e.cooked);
   const prepPortionsUsed = prep.reduce((a, b) => a + Math.max(0, b.portions_total - b.portions_left), 0);
-  const leftoverGrams = entries
-    .filter((e) => e.cooked && e.recipes)
-    .reduce((a, e) => {
-      const recipe = e.recipes!;
-      const wanted = Object.values(e.portions ?? {}).reduce((x, y) => x + y, 0) || 2;
-      const perServing = finishedWeight(recipe) / Math.max(1, recipe.base_servings);
-      const batches = Math.max(1, Math.round((wanted / Math.max(1, recipe.base_servings)) * 4) / 4);
-      return a + Math.max(0, finishedWeight(recipe) * batches - perServing * wanted);
-    }, 0);
+  const leftoverGrams = entries.filter((e) => e.cooked && e.recipes).reduce((sum, entry) => {
+    const recipe = entry.recipes;
+    if (!recipe || proteinPortionLabel(recipe)) return sum;
+    const totals = portionTotals(entry.portions, 2);
+    const batches = Math.max(1, Math.round((totals.accompaniments / Math.max(1, recipe.base_servings)) * 4) / 4);
+    return sum + Math.max(0, finishedWeight(recipe) * batches - finishedWeight(recipe) / Math.max(1, recipe.base_servings) * totals.accompaniments);
+  }, 0);
   const swaps = entries.reduce((a, e) => a + Object.keys(e.swaps ?? {}).length, 0);
 
   return {

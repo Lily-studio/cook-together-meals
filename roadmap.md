@@ -1,4 +1,6 @@
 # Roadmap
+- [ ] Apply equal main-protein servings through planning, recipes, nutrition, pantry, groceries, prep and freezer labels; test the calculations
+- [ ] Address unrestricted household creation — check safe signup compatibility and backend availability
 - [x] Remove the visible crop rectangle around homepage Lily and improve the existing artwork's clarity without changing her face
 - [x] Continue the approved visual redesign across recipe cards, Today/Week/Month meal plans, Discover, Meal Book, scanner and groceries without changing behavior
 - [x] Add reusable food photography with accessible fallbacks and verify phone/desktop layouts

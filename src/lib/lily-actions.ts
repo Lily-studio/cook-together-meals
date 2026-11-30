@@ -16,6 +16,7 @@ import { aisleFor, portionsFor } from "./planner";
 import { pickReplacement, replacementNote, type ReplaceMode } from "./replace-meal";
 import { SLOTS, SLOT_LABELS, isoDate, startOfWeek } from "./nutrition";
 import { methodLabel } from "./cooking-method";
+import { batchCookingPlan } from "./shared-portions";
 
 const db = supabase as unknown as { from: (table: string) => any };
 
@@ -317,7 +318,7 @@ export function useLilyActions() {
               title: recipe?.title ?? action.title,
               portions_total: action.portions ?? 2,
               portions_left: action.portions ?? 2,
-              note: "Added by Lily",
+              note: recipe ? batchCookingPlan(recipe, [{ guests: action.portions ?? 2 }]).label : "Added by Lily — divide shared main protein equally between servings",
             },
           ]);
           if (error) throw error;
