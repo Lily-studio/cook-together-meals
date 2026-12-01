@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Cook with Lily",
-  "short_name": "Lily",
+  "short_name": "Cook with Lily",
   "description": "Your personal cooking companion for shared meals, meal planning and groceries.",
   "lang": "en",
   "start_url": "/home",
