@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796084261043,
+      "tag": "0000_lock_household_creation",
+      "breakpoints": true
+    }
+  ]
+}
