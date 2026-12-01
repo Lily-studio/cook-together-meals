@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { titleKey } from "./recipe-unique";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Profile, Recipe } from "./db";
@@ -320,6 +321,11 @@ export const runLilyServerActions = createServerFn({ method: "POST" })
             break;
           }
           case "recipe_create": {
+            const twin = recipes.find((r) => r.household_id === householdId && titleKey(r.title) === titleKey(action.recipe.title));
+            if (twin) {
+              results.push({ kind: action.kind, ok: true, message: `${twin.title} is already in your Meal Book, so I didn't add it twice` });
+              break;
+            }
             const row = toRecipeRow(
               { ...action.recipe, picturePath: null },
               householdId,
@@ -532,8 +538,12 @@ export const saveMealBookRecipes = createServerFn({ method: "POST" })
     if (meErr || !me) throw new Error("No household found");
     const householdId: string = me.household_id;
 
+    const { data: mine } = await sb.from("recipes").select("title").eq("household_id", householdId).is("archived_at", null);
+    const taken = new Set(((mine ?? []) as { title: string }[]).map((r) => titleKey(r.title)));
     const rows = [];
     for (const r of data.recipes) {
+      if (taken.has(titleKey(r.title))) continue;
+      taken.add(titleKey(r.title));
       let image_url: string | null = null;
       if (r.picturePath) {
         if (!r.picturePath.startsWith(`${householdId}/`)) throw new Error("That picture isn't yours");
@@ -545,6 +555,7 @@ export const saveMealBookRecipes = createServerFn({ method: "POST" })
       }
       rows.push(toRecipeRow(r, householdId, userId, image_url, "lily-picture", "Your own recipe, inspired by your picture."));
     }
+    if (!rows.length) return { saved: [], message: "That recipe is already in your Meal Book, so nothing was added twice." };
     const { data: saved, error } = await sb.from("recipes").insert(rows).select("id, slug, title");
     if (error) throw new Error(error.message);
     const list = (saved ?? []) as { id: string; slug: string; title: string }[];

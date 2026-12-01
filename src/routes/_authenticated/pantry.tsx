@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppShell, Card, SectionTitle } from "@/components/app-shell";
 import { useApp } from "@/components/app-context";
 import { LilySays } from "@/components/lily";
+import { ScanGroceries } from "@/components/scan-groceries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { thisWeekStart, useGroceryMutations, useRecipes, useSetPlanEntry } from "@/lib/db";
@@ -118,6 +119,8 @@ function PantryPage() {
         Tell me what you already have and I'll take it off the shopping list. Every time you cook, I quietly
         subtract what you used — and nudge you when something's running out.
       </LilySays>
+
+      <ScanGroceries />
 
       {running.length ? (
         <>
@@ -248,7 +251,7 @@ function PantryPage() {
                   <Trash2 className="size-4" />
                 </button>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                 <button
                   onClick={() =>
                     update.mutate(
@@ -271,6 +274,7 @@ function PantryPage() {
                 >
                   {item.opened_on ? `Opened ${item.opened_on}` : "Just opened it"}
                 </button>
+                {item.purchased_on ? <span>Bought {item.purchased_on}</span> : null}
                 <label className="flex items-center gap-1">
                   <span>Best before</span>
                   <input

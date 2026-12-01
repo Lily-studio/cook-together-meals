@@ -10,8 +10,8 @@
   "background_color": "#f7f1e3",
   "theme_color": "#f7f1e3",
   "icons": [
-    { "src": "/icons/lily-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/lily-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/lily-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/lily-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lily-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lily-app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

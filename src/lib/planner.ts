@@ -268,13 +268,18 @@ function spoonsToMetric(amount: string) {
   return `${value} pc`;
 }
 
-/**
- * The real shopping list: every ingredient the plan needs, added up into one
- * honest quantity per item (400 g + 250 g = 650 g, not "400 g × 2").
- */
-export function buildGroceryList(
-  entries: { recipes: Recipe | null; portions: Record<string, number>; swaps?: PortionSwaps }[],
-) {
+export type GroceryLine = { name: string; category: string; amount: string };
+/** What is still on the shelf while a list is being worked out. Quantities are used up as lists claim them. */
+export type StockLeft = { name: string; unit: string; quantity: number };
+type GroceryEntry = { recipes: Recipe | null; portions: Record<string, number>; swaps?: PortionSwaps };
+
+const STOCK_NOISE = /\b(plain|organic|boneless|skinless|raw|extra virgin|free[- ]range)\b/g;
+/** Pantry stock only covers a need when it is the same product — when unsure, it stays on the list. */
+export function stockKey(name: string) {
+  return shoppingKey(name.toLowerCase().replace(STOCK_NOISE, " "));
+}
+
+function collectLines(entries: GroceryEntry[]) {
   const map = new Map<string, Line>();
 
   entries.forEach((entry) => {
@@ -311,23 +316,124 @@ export function buildGroceryList(
     });
   });
 
-  return [...map.values()]
-    .map((line) => {
-      const parts: string[] = [];
-      // A millilitre of anything you cook with weighs about a gram, so keep one number.
-      const grams = line.grams > 0 && line.ml > 0 ? line.grams + line.ml : line.grams;
-      const ml = line.grams > 0 ? 0 : line.ml;
-      if (grams > 0) parts.push(formatStock(Math.ceil(grams / 10) * 10, "g"));
-      if (ml > 0) parts.push(formatStock(Math.ceil(ml / 10) * 10, "ml"));
-      if (line.pieces > 0) parts.push(countPhrase(line.name, Math.ceil(line.pieces)));
-      if (!parts.length && line.vague) parts.push(vaguePhrase(line.vague.text, line.vague.times));
-      return { name: line.name, category: line.category, amount: parts.join(" + ") };
-    })
-    .sort(
-      (a, b) =>
-        GROCERY_ORDER.indexOf(a.category) - GROCERY_ORDER.indexOf(b.category) ||
-        a.name.localeCompare(b.name),
-    );
+  return [...map.values()];
+}
+
+function lineAmount(line: Line) {
+  const parts: string[] = [];
+  const hasGrams = line.grams >= 0.5;
+  const hasMl = line.ml >= 0.5;
+  // A millilitre of anything you cook with weighs about a gram, so keep one number.
+  const grams = hasGrams && hasMl ? line.grams + line.ml : hasGrams ? line.grams : 0;
+  const ml = hasGrams ? 0 : hasMl ? line.ml : 0;
+  if (grams > 0) parts.push(formatStock(Math.ceil(grams / 10) * 10, "g"));
+  if (ml > 0) parts.push(formatStock(Math.ceil(ml / 10) * 10, "ml"));
+  if (line.pieces > 0.01) parts.push(countPhrase(line.name, Math.ceil(line.pieces)));
+  if (!parts.length && line.vague) parts.push(vaguePhrase(line.vague.text, line.vague.times));
+  return parts.join(" + ");
+}
+
+/** Use what is on the shelf first; returns whether the shelf covered anything. */
+function takeFromStock(line: Line, stock: StockLeft[]) {
+  const key = stockKey(line.name);
+  let took = false;
+  for (const item of stock) {
+    if (item.quantity <= 0 || stockKey(item.name) !== key) continue;
+    if (item.unit === "pc") {
+      const used = Math.min(item.quantity, line.pieces);
+      line.pieces -= used;
+      item.quantity -= used;
+      if (used > 0) took = true;
+    } else {
+      for (const field of item.unit === "g" ? (["grams", "ml"] as const) : (["ml", "grams"] as const)) {
+        const used = Math.min(item.quantity, line[field]);
+        line[field] -= used;
+        item.quantity -= used;
+        if (used > 0) took = true;
+      }
+    }
+    // "A handful of parsley" is covered as soon as there is parsley at home.
+    if (line.vague && item.quantity >= 0 && line.grams < 0.5 && line.ml < 0.5 && line.pieces <= 0.01) {
+      line.vague = null;
+      took = true;
+    }
+  }
+  return took;
+}
+
+const byAisle = (a: GroceryLine, b: GroceryLine) =>
+  GROCERY_ORDER.indexOf(a.category) - GROCERY_ORDER.indexOf(b.category) || a.name.localeCompare(b.name);
+
+/**
+ * The real shopping list: every ingredient the plan needs, added up into one
+ * honest quantity per item (400 g + 250 g = 650 g, not "400 g × 2"), minus what
+ * is already at home. `stock` quantities are used up, so pass a copy.
+ */
+export function groceryPlan(entries: GroceryEntry[], stock: StockLeft[] = []) {
+  const toBuy: GroceryLine[] = [];
+  const atHome: GroceryLine[] = [];
+  for (const line of collectLines(entries)) {
+    const needed = lineAmount(line);
+    const took = stock.length ? takeFromStock(line, stock) : false;
+    const amount = lineAmount(line);
+    const item = { name: line.name, category: line.category };
+    if (took && !amount) atHome.push({ ...item, amount: needed });
+    else toBuy.push({ ...item, amount });
+  }
+  return { toBuy: toBuy.sort(byAisle), atHome: atHome.sort(byAisle) };
+}
+
+export function buildGroceryList(entries: GroceryEntry[]) {
+  return groceryPlan(entries).toBuy;
+}
+
+/**
+ * One list per week from the meals still to cook. Earlier weeks claim the
+ * pantry first, so the same jar is never counted twice.
+ */
+export function plannedGroceries({
+  entries,
+  weeks,
+  stock,
+  today,
+}: {
+  entries: (GroceryEntry & { plan_date: string; cooked?: boolean })[];
+  weeks: { from: string; to: string }[];
+  stock: StockLeft[];
+  today: string;
+}) {
+  const left = stock.filter((s) => s.quantity > 0).map((s) => ({ ...s }));
+  return weeks.map((week) => ({
+    weekStart: week.from,
+    ...groceryPlan(
+      entries.filter((e) => !e.cooked && e.plan_date >= today && e.plan_date >= week.from && e.plan_date <= week.to),
+      left,
+    ),
+  }));
+}
+
+/** The smallest change that makes a saved list match the plan. Hand-added items are never touched. */
+export function reconcileGrocery(
+  stored: { id: string; name: string; amount: string; category: string; manual: boolean }[],
+  desired: GroceryLine[],
+) {
+  const key = (name: string) => name.trim().toLowerCase();
+  const want = new Map(desired.map((d) => [key(d.name), d]));
+  const kept = new Set<string>();
+  const deleteIds: string[] = [];
+  const updates: { id: string; amount: string; category: string }[] = [];
+  for (const row of stored) {
+    if (row.manual) continue;
+    const wanted = want.get(key(row.name));
+    if (!wanted || kept.has(key(row.name))) {
+      deleteIds.push(row.id);
+      continue;
+    }
+    kept.add(key(row.name));
+    if (row.amount !== wanted.amount || row.category !== wanted.category)
+      updates.push({ id: row.id, amount: wanted.amount, category: wanted.category });
+  }
+  return { deleteIds, updates, inserts: [...want.entries()].filter(([k]) => !kept.has(k)).map(([, d]) => d) };
 }
 
 /** "9 carrots", "6 cloves garlic", "4 eggs" — never "3 × 3". */

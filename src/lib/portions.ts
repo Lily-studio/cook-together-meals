@@ -192,3 +192,27 @@ export function suggestSwaps(name: string, amount: string, max = 4): Swap[] {
       };
     });
 }
+
+/** "Eggs" and "egg" are one word; "egg" and "eggplant" are not. */
+function ingredientWords(name: string) {
+  return name
+    .toLowerCase()
+    .split(",")[0]!
+    .replace(/[^a-z\u00e0-\u024f ]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      if (w.length < 4 || !w.endsWith("s")) return w;
+      if (/(o|s|x|ch|sh)es$/.test(w)) return w.slice(0, -2);
+      return w.slice(0, -1);
+    });
+}
+
+/** Two names mean the same ingredient when every word of the shorter one appears in the longer one. */
+export function sameIngredient(a: string, b: string) {
+  const x = ingredientWords(a);
+  const y = ingredientWords(b);
+  if (!x.length || !y.length) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.every((w) => long.includes(w));
+}

@@ -17,3 +17,8 @@
 - Plate analysis uses the existing direct OpenAI secret server-side; confirmed scanner writes use existing food_logs with a stable request UUID and authenticated ownership, so diary totals remain one source of truth.
 - Optional read-aloud uses device speech events to drive the existing character rig; never start speech automatically or introduce a paid voice provider.
 - Centralize component-based serving factors and estimated fixed-component nutrition in shared-portions; stored portion multipliers represent accompaniments so existing plan records need no schema migration.
+- Planned grocery rows are derived only by the root GrocerySync (upcoming uncooked plan entries minus pantry stock via planner.plannedGroceries/reconcileGrocery); no other code writes non-manual grocery rows, so lists cannot drift from the plan.
+- Recipe photos come only from recipes.image_url; never keyword-match stock photos to recipes, because a wrong photo misleads.
+- Grocery photo scanning uses the existing direct OpenAI secret server-side and writes to pantry_items only after user confirmation through grocery-scan.mergePurchases, which tops up matching stock instead of inserting duplicates and never fills unknown quantities or dates.
+- Recipe lists pass through recipe-unique.uniqueRecipes and Lily's recipe saves skip titles the household already owns, so one meal appears once.
+

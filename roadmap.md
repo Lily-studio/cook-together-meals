@@ -1,4 +1,9 @@
 # Roadmap
+- [x] Discover shows each meal once; repeated saves tucked away and Lily no longer saves a recipe twice
+- [x] Photos only where they are the recipe's own picture (user's choice); other meals show an illustrated tile
+- [x] Home-screen and browser icons use Lily's established illustration
+- [x] Grocery lists recalculate themselves from upcoming uncooked meals minus pantry stock; equal-protein totals; no duplicates
+- [x] Grocery photo scanner: review, correct, confirm, then top up the pantry with purchase and best-before dates
 - [x] Equal main-protein servings across planning, recipes, nutrition, pantry, groceries, prep and freezer labels; 17 rule tests pass, recipe page checked with sample household data
 - [ ] Verify equal-protein portions on a real signed-in account (Today, Groceries, Prep) — BLOCKED: hosted database/auth is paused
 - [x] Remove open household creation rule while preserving automatic signup — applied; authenticated INSERT denied, test signup created its household

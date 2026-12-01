@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Recipe } from "./db";
-import { parseAmount } from "./portions";
+import { parseAmount, sameIngredient } from "./portions";
+import { isoDate } from "./nutrition";
+import { mergePurchases, type Purchase } from "./grocery-scan";
 import { ingredientFactor } from "./shared-portions";
 
 export type PantryItem = {
@@ -17,6 +19,8 @@ export type PantryItem = {
   opened_on?: string | null;
   /** Best before, so nothing quietly goes off at the back of the fridge. */
   expires_on?: string | null;
+  /** The last day this came home from the shop. */
+  purchased_on?: string | null;
 };
 
 const db = supabase as unknown as { from: (table: string) => any };
@@ -110,7 +114,31 @@ export function usePantryMutations(householdId: string | undefined) {
     onSuccess: invalidate,
   });
 
-  return { add, update, remove, consume };
+  /** Confirmed shopping: top up what is already in stock, add what is new, never duplicate. */
+  const addPurchases = useMutation({
+    mutationFn: async (items: Purchase[]) => {
+      const { data, error } = await db.from("pantry_items").select("*").eq("household_id", householdId);
+      if (error) throw error;
+      const plan = mergePurchases((data ?? []) as PantryItem[], items, isoDate(new Date()));
+      for (const u of plan.updates) {
+        const saved = await db.from("pantry_items").update(u.values).eq("id", u.id);
+        if (saved.error) throw saved.error;
+      }
+      if (plan.inserts.length) {
+        const saved = await db
+          .from("pantry_items")
+          .insert(plan.inserts.map((i) => ({ ...i, household_id: householdId, low_threshold: defaultThreshold(i.unit) })));
+        if (saved.error) throw saved.error;
+      }
+      return { added: plan.inserts.length, updated: plan.updates.length, conflicts: plan.conflicts };
+    },
+    onSuccess: () => {
+      void invalidate();
+      void qc.invalidateQueries({ queryKey: ["grocery"] });
+    },
+  });
+
+  return { add, update, remove, consume, addPurchases };
 }
 
 export function defaultThreshold(unit: string) {
@@ -119,11 +147,7 @@ export function defaultThreshold(unit: string) {
   return 2;
 }
 
-export function sameIngredient(a: string, b: string) {
-  const x = a.trim().toLowerCase();
-  const y = b.trim().toLowerCase();
-  return x === y || x.includes(y) || y.includes(x);
-}
+export { sameIngredient };
 
 /** What a recipe portion actually uses, in stock units. */
 export function ingredientsUsed(

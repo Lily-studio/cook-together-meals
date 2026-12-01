@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isoDate, startOfWeek } from "./nutrition";
+import { uniqueRecipes } from "./recipe-unique";
 
 export type Ingredient = { name: string; amount: string; category: string };
 
@@ -180,7 +181,7 @@ export function useRecipes() {
     queryFn: async (): Promise<Recipe[]> => {
       const { data, error } = await db.from("recipes").select("*").is("archived_at", null).order("title");
       if (error) throw error;
-      return (data ?? []) as Recipe[];
+      return uniqueRecipes((data ?? []) as Recipe[]);
     },
   });
 }
@@ -434,7 +435,6 @@ export function usePlanMonth() {
       favouriteRecipeIds = [],
       start,
       seed = 0,
-      pantry = [],
       avoidRecipeIds = [],
       lovedRecipeIds = [],
       skip = [],
@@ -460,7 +460,6 @@ export function usePlanMonth() {
       guests?: Record<string, number>;
     }) => {
       const { generateMonth, monthDates } = await import("./month-plan");
-      const { buildGroceryList } = await import("./planner");
 
       const first = startOfWeek(start ?? new Date());
       const dates = monthDates(first);
@@ -495,36 +494,7 @@ export function usePlanMonth() {
         if (error) throw error;
       }
 
-      // Shopping list per week, built from the exact recipes and portions.
-      const byId = new Map(recipes.map((r) => [r.id, r]));
-      const haveAtHome = new Set(pantry.map((p) => p.name.trim().toLowerCase()));
-      for (let w = 0; w < 4; w++) {
-        const weekFrom = isoDate(dates[w * 7]!);
-        const weekTo = isoDate(dates[w * 7 + 6]!);
-        const weekStart = weekFrom;
-
-        const cleared = await db
-          .from("grocery_items")
-          .delete()
-          .eq("household_id", householdId)
-          .eq("week_start", weekStart)
-          .eq("manual", false);
-        if (cleared.error) throw cleared.error;
-
-        const weekEntries = generated
-          .filter((e) => e.plan_date >= weekFrom && e.plan_date <= weekTo)
-          .map((e) => ({ recipes: byId.get(e.recipe_id) ?? null, portions: e.portions }));
-        const list = buildGroceryList(weekEntries).filter(
-          (item) => !haveAtHome.has(item.name.trim().toLowerCase()),
-        );
-        if (list.length) {
-          const { error } = await db
-            .from("grocery_items")
-            .insert(list.map((i) => ({ ...i, household_id: householdId, week_start: weekStart })));
-          if (error) throw error;
-        }
-      }
-
+      // The shopping lists rebuild themselves from the saved plan (see GrocerySync).
       return { days: 28, meals: generated.length };
     },
     onSuccess: () => {

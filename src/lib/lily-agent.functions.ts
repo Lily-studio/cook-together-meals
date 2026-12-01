@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { uniqueRecipes } from "./recipe-unique";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -175,7 +176,7 @@ export const lilyCommand = createServerFn({ method: "POST" })
       .from("recipes")
       .select("slug, title, meal_types, calories, protein, tags, cuisine, household_id")
       .is("archived_at", null);
-    const catalog = ((recipes ?? []) as { slug: string; title: string; meal_types: string[]; calories: number; protein: number; tags: string[]; cuisine: string; household_id: string | null }[])
+    const catalog = uniqueRecipes((recipes ?? []) as { slug: string; title: string; meal_types: string[]; calories: number; protein: number; tags: string[]; cuisine: string; household_id: string | null }[])
       .map((r) => `${r.household_id ? "MINE " : ""}${r.slug} | ${r.title} | ${r.meal_types.join("/")} | ${r.calories} kcal ${r.protein} g protein | ${r.cuisine} | ${r.tags.slice(0, 5).join(",")}`)
       .join("\n");
 

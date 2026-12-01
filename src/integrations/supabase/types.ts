@@ -500,6 +500,7 @@ export type Database = {
           low_threshold: number
           name: string
           opened_on: string | null
+          purchased_on: string | null
           quantity: number
           staple: boolean
           unit: string
@@ -514,6 +515,7 @@ export type Database = {
           low_threshold?: number
           name: string
           opened_on?: string | null
+          purchased_on?: string | null
           quantity?: number
           staple?: boolean
           unit?: string
@@ -528,6 +530,7 @@ export type Database = {
           low_threshold?: number
           name?: string
           opened_on?: string | null
+          purchased_on?: string | null
           quantity?: number
           staple?: boolean
           unit?: string

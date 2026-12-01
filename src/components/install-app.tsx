@@ -85,7 +85,7 @@ export function InstallAppButton() {
       </Button>
       <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
         <DialogHeader>
-          <img src="/icons/apple-touch-icon.png" width={72} height={72} alt="Lily app icon" className="mb-2 rounded-2xl shadow-soft" />
+          <img src="/icons/lily-app-180.png" width={72} height={72} alt="Lily app icon" className="mb-2 rounded-2xl shadow-soft" />
           <DialogTitle>Cook with Lily, on your home screen</DialogTitle>
           <DialogDescription>Open Lily from her own icon, in an app-like window. An internet connection is still required.</DialogDescription>
         </DialogHeader>

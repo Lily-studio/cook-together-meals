@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Camera, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, Card } from "@/components/app-shell";
 import { useApp } from "@/components/app-context";
@@ -10,9 +11,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { PlanMonthButton } from "@/components/plan-month-button";
 import { useGrocery, useGroceryMutations, usePlan } from "@/lib/db";
-import { sameIngredient, usePantry } from "@/lib/pantry";
-import { isoDate, startOfWeek, weekDates } from "@/lib/nutrition";
-import { GROCERY_ORDER, buildGroceryList } from "@/lib/planner";
+import { groceryWeeks } from "@/lib/grocery-sync";
+import { usePantry } from "@/lib/pantry";
+import { isoDate } from "@/lib/nutrition";
+import { GROCERY_ORDER, groceryPlan } from "@/lib/planner";
 import { shoppingMission } from "@/lib/quick";
 import { cn } from "@/lib/utils";
 import marketGroceries from "@/assets/food/market-groceries.webp.asset.json";
@@ -48,42 +50,27 @@ const AISLES: Record<string, string> = {
 };
 
 function GroceryPage() {
-  const { householdId, people } = useApp();
-  const weeks = useMemo(() => {
-    const first = startOfWeek(new Date());
-    return Array.from({ length: 4 }, (_, i) => {
-      const s = new Date(first);
-      s.setDate(s.getDate() + i * 7);
-      return weekDates(s);
-    });
-  }, []);
-  const monthFrom = isoDate(weeks[0]![0]!);
-  const monthTo = isoDate(weeks[3]![6]!);
+  const { householdId } = useApp();
+  const qc = useQueryClient();
+  const weeks = useMemo(() => groceryWeeks(), []);
+  const monthFrom = weeks[0]!.from;
+  const monthTo = weeks[3]!.to;
 
   const [tab, setTab] = useState<number | "month">(0);
   const weekIndex = tab === "month" ? 0 : tab;
-  const weekStart = isoDate(weeks[weekIndex]![0]!);
+  const weekStart = weeks[weekIndex]!.from;
 
   const monthPlan = usePlan(householdId, monthFrom, monthTo);
   const items = useGrocery(householdId, weekStart);
-  const { add, toggle, remove, clear } = useGroceryMutations(householdId, weekStart);
+  const { add, toggle, remove } = useGroceryMutations(householdId, weekStart);
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
 
   const allEntries = monthPlan.data ?? [];
-  const entriesForWeek = (i: number) => {
-    const from = isoDate(weeks[i]![0]!);
-    const to = isoDate(weeks[i]![6]!);
-    return allEntries.filter((e) => e.plan_date >= from && e.plan_date <= to);
-  };
-
   const list = items.data ?? [];
   const [shopMode, setShopMode] = useState(false);
-  const stockForMission = usePantry(householdId);
-  const mission = useMemo(
-    () => shoppingMission({ items: list, pantry: stockForMission.data ?? [] }),
-    [list, stockForMission.data],
-  );
+  // The list is already net of the pantry, so everything on it is to buy.
+  const mission = useMemo(() => shoppingMission({ items: list, pantry: [] }), [list]);
   const grouped = shopMode
     ? mission.groups.map((g) => ({ cat: g.heading, hint: g.hint, rows: g.rows }))
     : GROCERY_ORDER.map((cat) => ({
@@ -92,57 +79,42 @@ function GroceryPage() {
         rows: list.filter((i) => i.category === cat),
       })).filter((g) => g.rows.length);
 
-  const monthList = useMemo(() => buildGroceryList(allEntries), [allEntries]);
   const stock = usePantry(householdId);
 
   // Three honest piles: what you already have, the big monthly shop, and the
   // fresh things that are better bought week by week.
   const MONTHLY_AISLES = ["Pantry", "Spices", "Other"];
   const monthPiles = useMemo(() => {
-    const inStock = (stock.data ?? []).filter((s) => s.quantity > 0);
-    const have: typeof monthList = [];
-    const monthly: typeof monthList = [];
-    const fresh: typeof monthList = [];
-    monthList.forEach((item) => {
-      if (inStock.some((s) => sameIngredient(s.name, item.name))) have.push(item);
-      else if (MONTHLY_AISLES.includes(item.category)) monthly.push(item);
-      else fresh.push(item);
-    });
-    return { have, monthly, fresh };
-  }, [monthList, stock.data]);
+    const today = isoDate(new Date());
+    const { toBuy, atHome } = groceryPlan(
+      allEntries.filter((e) => !e.cooked && e.plan_date >= today),
+      (stock.data ?? []).map((s) => ({ ...s })),
+    );
+    return {
+      have: atHome,
+      monthly: toBuy.filter((i) => MONTHLY_AISLES.includes(i.category)),
+      fresh: toBuy.filter((i) => !MONTHLY_AISLES.includes(i.category)),
+    };
+  }, [allEntries, stock.data]);
+  const monthCount = monthPiles.monthly.length + monthPiles.fresh.length;
 
+  /** The lists keep themselves up to date; this just fetches the latest plan and pantry now. */
   const rebuild = async () => {
     setBusy(true);
     try {
-      const built = buildGroceryList(entriesForWeek(weekIndex));
-      if (!built.length) {
-        toast.error("There's nothing planned for this week yet.");
-        return;
-      }
-      await clear.mutateAsync();
-      await add.mutateAsync(built);
-      toast.success("Your list is ready");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't build the list");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["plan"] }),
+        qc.invalidateQueries({ queryKey: ["pantry"] }),
+        qc.invalidateQueries({ queryKey: ["grocery"] }),
+      ]);
+      toast.success("Your list matches your plan and pantry");
     } finally {
       setBusy(false);
     }
   };
 
-  // Older lists were saved with "400 g × 2" style amounts. Quietly rebuild them
-  // once the plan has loaded, so the shop always shows one honest total.
-  const healed = useRef<Record<number, boolean>>({});
-  useEffect(() => {
-    if (busy || healed.current[weekIndex] || !allEntries.length) return;
-    const legacy = list.some((i) => !i.manual && i.amount.includes("×"));
-    if (!legacy) return;
-    healed.current[weekIndex] = true;
-    void rebuild();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, busy, weekIndex, allEntries.length]);
-
   const done = list.filter((i) => i.checked).length;
-  const monthLabel = weeks[0]![0]!.toLocaleDateString("en-GB", { month: "long" });
+  const monthLabel = weeks[0]!.days[0]!.toLocaleDateString("en-GB", { month: "long" });
 
   return (
     <AppShell
@@ -154,7 +126,7 @@ function GroceryPage() {
           <PlanMonthButton size="sm" label="Replan month" reshuffle className="h-9 px-3 text-[12px]" />
         ) : (
           <Button size="sm" onClick={rebuild} disabled={busy} className="h-9 rounded-full px-3 text-[12px]">
-            <RefreshCw className="size-3.5" /> {busy ? "…" : "Rebuild"}
+            <RefreshCw className="size-3.5" /> {busy ? "…" : "Refresh"}
           </Button>
         )
       }
@@ -166,6 +138,12 @@ function GroceryPage() {
           <p className="mt-1 font-display text-2xl font-semibold">One calm shop. Every meal.</p>
         </div>
       </section>
+      <Link
+        to="/pantry"
+        className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-full bg-card px-4 text-[13px] font-semibold text-caramel shadow-soft"
+      >
+        <Camera className="size-4" /> Just shopped? Scan your groceries
+      </Link>
       <div className="mt-4 -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         {weeks.map((w, i) => (
           <button
@@ -178,7 +156,7 @@ function GroceryPage() {
           >
             Week {i + 1}
             <span className="ml-1 font-normal opacity-70">
-              {w[0]!.getDate()}–{w[6]!.getDate()}
+              {w.days[0]!.getDate()}–{w.days[6]!.getDate()}
             </span>
           </button>
         ))}
@@ -196,16 +174,18 @@ function GroceryPage() {
       {tab === "month" ? (
         <>
           <LilySays mood="shopping" className="mt-4">
-            {monthList.length
-              ? `Everything for ${monthLabel} added up — ${monthList.length} things, duplicates combined so you buy once.`
-              : "Tap “Replan month” and I'll fill four weeks, then add all the shopping up for you."}
+            {monthCount
+              ? `Everything still to cook in ${monthLabel} added up — ${monthCount} things to buy, with what's in your pantry already taken off.`
+              : monthPiles.have.length
+                ? "Your pantry covers everything that's planned. Nothing to buy."
+                : "Tap “Replan month” and I'll fill four weeks, then add all the shopping up for you."}
           </LilySays>
           <div className="mt-4 grid gap-5">
             {(
               [
                 ["🛒 Buy once for the whole month", monthPiles.monthly, "Dry things that keep — one big shop."],
                 ["🥬 Buy fresh, week by week", monthPiles.fresh, "Better bought closer to when you cook it."],
-                ["✅ Already in your kitchen", monthPiles.have, "You told me you have these, so don't buy them again."],
+                ["✅ Already in your kitchen", monthPiles.have, "Your pantry has enough of these for the plan."],
               ] as const
             )
               .filter(([, rows]) => rows.length)
@@ -237,11 +217,11 @@ function GroceryPage() {
       ) : list.length === 0 ? (
         <>
           <LilySays mood="shopping" className="mt-4">
-            Tap rebuild and I'll turn week {weekIndex + 1}'s meals into one tidy shopping list.
+            Nothing to buy for week {weekIndex + 1}. As soon as meals are planned, their shopping appears here by itself.
           </LilySays>
           <Card className="mt-4">
             <p className="text-[13px] text-muted-foreground">
-              This week's list is empty. It builds itself from the plan, sorted by aisle.
+              This list fills itself from your plan, leaves out what's already in your pantry and updates whenever a meal changes.
             </p>
           </Card>
         </>
@@ -250,7 +230,7 @@ function GroceryPage() {
           <LilySays mood="shopping" className="mt-4">
             {shopMode
               ? `${mission.toBuy} things to actually buy — the rest is already at home or can wait.`
-              : `${done} of ${list.length} ticked off. Everything is scaled to your two portions.`}
+              : `${done} of ${list.length} ticked off. This is exactly what your planned meals still need, minus what's in your pantry.`}
           </LilySays>
           <button
             onClick={() => setShopMode((v) => !v)}
@@ -291,13 +271,15 @@ function GroceryPage() {
                           <p className="text-[11px] text-muted-foreground">{item.amount}</p>
                         ) : null}
                       </div>
-                      <button
-                        onClick={() => remove.mutate(item.id)}
-                        aria-label={`Remove ${item.name}`}
-                        className="text-muted-foreground hover:text-terracotta"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      {item.manual ? (
+                        <button
+                          onClick={() => remove.mutate(item.id)}
+                          aria-label={`Remove ${item.name}`}
+                          className="text-muted-foreground hover:text-terracotta"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -313,6 +295,10 @@ function GroceryPage() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!manual.trim()) return;
+            if (list.some((i) => i.name.trim().toLowerCase() === manual.trim().toLowerCase())) {
+              toast.error(`${manual.trim()} is already on this list`);
+              return;
+            }
             add.mutate([{ name: manual.trim(), amount: "", category: "Other", manual: true }]);
             setManual("");
           }}

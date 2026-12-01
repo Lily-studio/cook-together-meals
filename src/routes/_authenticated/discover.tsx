@@ -89,7 +89,9 @@ function Discover() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    // The household's own recipes live in My Meal Book above, so each meal appears once.
     return allowed
+      .filter((rec) => !rec.household_id)
       .filter((rec) => (filter === "all" ? true : rec.meal_types.includes(filter)))
       .filter((rec) => (tag ? rec.tags.some((t) => t.toLowerCase() === tag) : true))
       .filter((rec) => (cuisine ? rec.cuisine === cuisine : true))
@@ -136,7 +138,12 @@ function Discover() {
         your goals, your dislikes and your budget.
       </LilySays>
 
-      <MealBook recipes={recipes.filter((r) => r.household_id)} />
+      <MealBook
+        recipes={recipes.filter(
+          (r) => r.household_id && (!q.trim() || `${r.title} ${r.tagline} ${r.tags.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())),
+        )}
+        searching={Boolean(q.trim())}
+      />
 
       <Card className="mt-3 bg-butter/40">
         <div className="flex items-center gap-2">
@@ -251,7 +258,7 @@ function Discover() {
   );
 }
 
-function MealBook({ recipes }: { recipes: Recipe[] }) {
+function MealBook({ recipes, searching }: { recipes: Recipe[]; searching: boolean }) {
   return (
     <section className="meal-book mt-4 rounded-[2rem] border border-border/70 bg-card p-4 shadow-soft sm:p-5" aria-labelledby="meal-book-title">
       <div className="flex items-center gap-3">
@@ -272,7 +279,9 @@ function MealBook({ recipes }: { recipes: Recipe[] }) {
         </>
       ) : (
         <p className="mt-3 rounded-2xl bg-secondary/55 p-4 text-[12.5px] leading-5 text-muted-foreground">
-          Send Lily food pictures in Talk to Lily and she'll turn them into your own recipes here.
+          {searching
+            ? "None of your own recipes match that search."
+            : "Send Lily food pictures in Talk to Lily and she'll turn them into your own recipes here."}
         </p>
       )}
     </section>
