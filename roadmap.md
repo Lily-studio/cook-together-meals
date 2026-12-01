@@ -1,7 +1,7 @@
 # Roadmap
 - [x] Equal main-protein servings across planning, recipes, nutrition, pantry, groceries, prep and freezer labels; 17 rule tests pass, recipe page checked with sample household data
 - [ ] Verify equal-protein portions on a real signed-in account (Today, Groceries, Prep) — BLOCKED: hosted database/auth is paused
-- [ ] Remove open household creation rule (signup already creates households itself) — BLOCKED: hosted database is paused and the user has been asked to confirm
+- [x] Remove open household creation rule while preserving automatic signup — applied; authenticated INSERT denied, test signup created its household
 - [x] Remove the visible crop rectangle around homepage Lily and improve the existing artwork's clarity without changing her face
 - [x] Continue the approved visual redesign across recipe cards, Today/Week/Month meal plans, Discover, Meal Book, scanner and groceries without changing behavior
 - [x] Add reusable food photography with accessible fallbacks and verify phone/desktop layouts
